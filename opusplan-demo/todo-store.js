@@ -11,19 +11,34 @@ function load(file = DEFAULT_FILE) {
     if (err.code === 'ENOENT') return [];
     throw err;
   }
+  let data;
   try {
-    const data = JSON.parse(raw);
-    if (!Array.isArray(data)) throw new Error('not an array');
-    return data;
+    data = JSON.parse(raw);
   } catch (err) {
     throw new Error(`Could not read ${file}: invalid JSON (${err.message})`);
   }
+  if (!Array.isArray(data)) {
+    throw new Error(`Could not read ${file}: expected a list of tasks`);
+  }
+  const bad = data.findIndex(
+    (t) => !t || !Number.isInteger(t.id) || t.id < 1 || typeof t.text !== 'string',
+  );
+  if (bad !== -1) {
+    throw new Error(`Could not read ${file}: task at position ${bad + 1} is malformed`);
+  }
+  return data;
 }
 
 function save(file, todos) {
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(todos, null, 2) + '\n');
-  fs.renameSync(tmp, file);
+  // Per-process temp name so two simultaneous runs don't overwrite each other's temp file.
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(todos, null, 2) + '\n');
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 function addTask(file, text) {

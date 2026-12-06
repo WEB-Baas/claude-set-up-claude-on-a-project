@@ -63,6 +63,45 @@ test('corrupt file gives a clear error', () => {
   assert.throws(() => store.load(file), /invalid JSON/);
 });
 
+test('valid JSON that is not a list is reported as such, not as invalid JSON', () => {
+  fs.writeFileSync(file, '{}');
+  assert.throws(() => store.load(file), (err) => /expected a list/.test(err.message) && !/invalid JSON/.test(err.message));
+});
+
+test('malformed entries are rejected instead of producing NaN ids', () => {
+  for (const entry of [{ text: 'no id' }, { id: 'x', text: 'a' }, { id: 1 }, null, 5]) {
+    fs.writeFileSync(file, JSON.stringify([entry]));
+    assert.throws(() => store.load(file), /malformed/);
+    assert.throws(() => store.addTask(file, 'new'), /malformed/);
+  }
+});
+
+test('save leaves no temp files behind', () => {
+  store.addTask(file, 'a');
+  store.addTask(file, 'b');
+  assert.deepEqual(fs.readdirSync(dir), ['todos.json']);
+});
+
+test('save cleans up its temp file when the write fails', () => {
+  const missing = path.join(dir, 'no-such-dir', 'todos.json');
+  assert.throws(() => store.save(missing, []));
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test('concurrent CLI adds do not corrupt the file', async () => {
+  const { spawn } = require('node:child_process');
+  const runs = Array.from({ length: 5 }, (_, i) => new Promise((resolve) => {
+    const p = spawn(process.execPath, [CLI, 'add', `task ${i}`], { env: { ...process.env, TODO_FILE: file } });
+    p.on('close', resolve);
+  }));
+  await Promise.all(runs);
+  // Concurrent read-modify-write may still lose tasks (known limitation), but the file must stay valid.
+  const todos = store.load(file);
+  assert.ok(todos.length >= 1);
+  assert.equal(new Set(todos.map((t) => t.id)).size, todos.length);
+  assert.deepEqual(fs.readdirSync(dir), ['todos.json']);
+});
+
 test('CLI add, list and done', () => {
   assert.match(run('add', 'Buy', 'milk').stdout, /Added #1: Buy milk/);
   assert.match(run('list').stdout, /\[ \] 1 {2}Buy milk/);
