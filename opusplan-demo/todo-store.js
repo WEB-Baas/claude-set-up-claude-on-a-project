@@ -56,16 +56,16 @@ function listTasks(file) {
   return load(file);
 }
 
+// Returns { task, alreadyDone }; alreadyDone is true when the task was done before this call.
 function markDone(file, id) {
   const todos = load(file);
   const task = todos.find((t) => t.id === id);
   if (!task) throw new Error(`Task ${id} not found`);
-  if (!task.done) {
-    task.done = true;
-    task.doneAt = new Date().toISOString();
-    save(file, todos);
-  }
-  return task;
+  if (task.done) return { task, alreadyDone: true };
+  task.done = true;
+  task.doneAt = new Date().toISOString();
+  save(file, todos);
+  return { task, alreadyDone: false };
 }
 
 module.exports = { load, save, addTask, listTasks, markDone, DEFAULT_FILE };

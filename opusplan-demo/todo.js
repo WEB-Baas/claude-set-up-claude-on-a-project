@@ -11,7 +11,7 @@ Tasks are saved in todos.json (override with the TODO_FILE env var).`;
 
 function main(argv) {
   const [command, ...rest] = argv;
-  const file = process.env.TODO_FILE || store.DEFAULT_FILE;
+  const file = store.DEFAULT_FILE; // already honours TODO_FILE
 
   switch (command) {
     case 'add': {
@@ -25,8 +25,9 @@ function main(argv) {
         console.log('No tasks yet.');
         break;
       }
+      const width = String(Math.max(...todos.map((t) => t.id))).length;
       for (const t of todos) {
-        console.log(`[${t.done ? 'x' : ' '}] ${t.id}  ${t.text}`);
+        console.log(`[${t.done ? 'x' : ' '}] ${String(t.id).padStart(width)}  ${t.text}`);
       }
       break;
     }
@@ -34,8 +35,8 @@ function main(argv) {
       if (!/^[1-9]\d*$/.test(rest[0] || '')) {
         throw new Error('Usage: node todo.js done <id> (id must be a positive number)');
       }
-      const task = store.markDone(file, Number(rest[0]));
-      console.log(`Done #${task.id}: ${task.text}`);
+      const { task, alreadyDone } = store.markDone(file, Number(rest[0]));
+      console.log(alreadyDone ? `Already done #${task.id}: ${task.text}` : `Done #${task.id}: ${task.text}`);
       break;
     }
     case undefined:

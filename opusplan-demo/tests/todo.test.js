@@ -49,9 +49,18 @@ test('empty text is rejected', () => {
 
 test('markDone sets done and persists', () => {
   const { id } = store.addTask(file, 'a');
-  const done = store.markDone(file, id);
+  const { task: done, alreadyDone } = store.markDone(file, id);
   assert.equal(done.done, true);
+  assert.equal(alreadyDone, false);
   assert.equal(store.load(file)[0].done, true);
+});
+
+test('markDone on a finished task reports alreadyDone and keeps doneAt', () => {
+  const { id } = store.addTask(file, 'a');
+  const first = store.markDone(file, id).task;
+  const again = store.markDone(file, id);
+  assert.equal(again.alreadyDone, true);
+  assert.equal(again.task.doneAt, first.doneAt);
 });
 
 test('markDone on an unknown id throws', () => {
@@ -107,6 +116,23 @@ test('CLI add, list and done', () => {
   assert.match(run('list').stdout, /\[ \] 1 {2}Buy milk/);
   assert.match(run('done', '1').stdout, /Done #1: Buy milk/);
   assert.match(run('list').stdout, /\[x\] 1 {2}Buy milk/);
+});
+
+test('CLI says when a task was already done', () => {
+  run('add', 'a');
+  run('done', '1');
+  const again = run('done', '1');
+  assert.equal(again.status, 0);
+  assert.match(again.stdout, /Already done #1: a/);
+});
+
+test('CLI list keeps ids aligned once they reach two digits', () => {
+  for (let i = 1; i <= 10; i++) run('add', `task ${i}`);
+  const lines = run('list').stdout.trimEnd().split('\n');
+  assert.equal(lines.length, 10);
+  assert.equal(lines[0], '[ ]  1  task 1');
+  assert.equal(lines[9], '[ ] 10  task 10');
+  assert.equal(new Set(lines.map((l) => l.indexOf('task'))).size, 1);
 });
 
 test('CLI reports errors with exit code 1', () => {
